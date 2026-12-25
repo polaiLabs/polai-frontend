@@ -1,35 +1,90 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Market, INITIAL_MARKETS } from '@/lib/types';
+import {
+  Market,
+  INITIAL_MARKETS,
+  UserPosition,
+  WalletSession,
+  BackendHealth,
+} from '@/lib/types';
 import { MarketCard } from '@/components/MarketCard';
 import { TradeModal } from '@/components/TradeModal';
 import { WalletModal } from '@/components/WalletModal';
+import { CreateMarketModal } from '@/components/CreateMarketModal';
+import { ResolveModal } from '@/components/ResolveModal';
+import { PortfolioPanel } from '@/components/PortfolioPanel';
 import { fetchStellarBalances, StellarBalance } from '@/lib/stellar-balance';
+import { fetchMarkets, fetchUserPositions, fetchBackendHealth } from '@/lib/api';
+import { POLAI_CONFIG, explorerContractUrl } from '@/lib/config';
 import {
   Wallet,
   Zap,
   Search,
   LogOut,
   RefreshCw,
+  Plus,
+  ExternalLink,
+  Activity,
 } from 'lucide-react';
 
-const WALLET_STORAGE_KEY = 'polai_connected_wallet';
+const WALLET_STORAGE_KEY = 'polai_connected_wallet_v2';
+const LEGACY_WALLET_KEY = 'polai_connected_wallet';
 
 export default function Home() {
   const [markets, setMarkets] = useState<Market[]>(INITIAL_MARKETS);
+  const [dataSource, setDataSource] = useState<'live' | 'preview'>('preview');
+  const [loadingMarkets, setLoadingMarkets] = useState<boolean>(true);
+  const [backendHealth, setBackendHealth] = useState<BackendHealth | null>(null);
+
+  const [activeTab, setActiveTab] = useState<'markets' | 'positions'>('markets');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
+
   const [selectedMarket, setSelectedMarket] = useState<Market | null>(null);
+  const [selectedSide, setSelectedSide] = useState<'YES' | 'NO'>('YES');
   const [isTradeOpen, setIsTradeOpen] = useState(false);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [resolveTarget, setResolveTarget] = useState<Market | null>(null);
   const [isWalletOpen, setIsWalletOpen] = useState(false);
-  const [walletAddress, setWalletAddress] = useState<string | null>(null);
+
+  const [wallet, setWallet] = useState<WalletSession | null>(null);
   const [balances, setBalances] = useState<StellarBalance[]>([]);
   const [loadingBalances, setLoadingBalances] = useState<boolean>(false);
+  const [positions, setPositions] = useState<UserPosition[]>([]);
+  const [loadingPositions, setLoadingPositions] = useState<boolean>(false);
+  const [nowMs, setNowMs] = useState<number | null>(null);
 
   const categories = ['All', 'Crypto', 'AI/Tech', 'Gaming', 'Governance'];
 
-  // Balance fetching logic
+  // Client-only clock tick for live market countdowns (avoids prerender Date.now() error)
+  useEffect(() => {
+    const update = () => setNowMs(Date.now());
+    const initTimer = setTimeout(update, 0);
+    const interval = setInterval(update, 60_000);
+    return () => {
+      clearTimeout(initTimer);
+      clearInterval(interval);
+    };
+  }, []);
+
+  const loadMarkets = useCallback(async () => {
+    setLoadingMarkets(true);
+    try {
+      const [liveMarkets, health] = await Promise.all([
+        fetchMarkets(),
+        fetchBackendHealth().catch(() => null),
+      ]);
+      setMarkets(liveMarkets);
+      setDataSource('live');
+      if (health) setBackendHealth(health);
+    } catch {
+      setDataSource('preview');
+    } finally {
+      setLoadingMarkets(false);
+    }
+  }, []);
+
   const loadBalances = useCallback(async (address: string) => {
     setLoadingBalances(true);
     try {
@@ -40,17 +95,70 @@ export default function Home() {
     }
   }, []);
 
-  // Restore wallet connection on client mount
+  const loadPositions = useCallback(async (address: string) => {
+    setLoadingPositions(true);
+    try {
+      const list = await fetchUserPositions(address);
+      setPositions(list);
+    } catch {
+      // Keep current positions if API is offline
+    } finally {
+      setLoadingPositions(false);
+    }
+  }, []);
+
+  // Load live markets on mount
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [liveMarkets, health] = await Promise.all([
+          fetchMarkets(),
+          fetchBackendHealth().catch(() => null),
+        ]);
+        if (!active) return;
+        setMarkets(liveMarkets);
+        setDataSource('live');
+        if (health) setBackendHealth(health);
+      } catch {
+        if (active) setDataSource('preview');
+      } finally {
+        if (active) setLoadingMarkets(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Restore wallet session on mount
   useEffect(() => {
     let active = true;
     try {
-      const saved = localStorage.getItem(WALLET_STORAGE_KEY);
-      if (saved && active) {
-        // Asynchronous restore prevents synchronous cascading renders in React 19
+      const savedV2 = localStorage.getItem(WALLET_STORAGE_KEY);
+      const savedLegacy = localStorage.getItem(LEGACY_WALLET_KEY);
+      let restored: WalletSession | null = null;
+
+      if (savedV2) {
+        const parsed = JSON.parse(savedV2) as WalletSession;
+        if (parsed?.address && parsed?.walletId) {
+          restored = parsed;
+        }
+      } else if (savedLegacy) {
+        restored = {
+          address: savedLegacy,
+          walletId: 'freighter',
+          walletName: 'Freighter',
+        };
+      }
+
+      if (restored && active) {
+        const session = restored;
         queueMicrotask(() => {
           if (active) {
-            setWalletAddress(saved);
-            loadBalances(saved);
+            setWallet(session);
+            loadBalances(session.address);
+            loadPositions(session.address);
           }
         });
       }
@@ -60,25 +168,27 @@ export default function Home() {
     return () => {
       active = false;
     };
-  }, [loadBalances]);
+  }, [loadBalances, loadPositions]);
 
-  // Handle wallet connected
-  const handleWalletConnect = (address: string) => {
-    setWalletAddress(address);
+  const handleWalletConnect = (session: WalletSession) => {
+    setWallet(session);
     try {
-      localStorage.setItem(WALLET_STORAGE_KEY, address);
+      localStorage.setItem(WALLET_STORAGE_KEY, JSON.stringify(session));
+      localStorage.removeItem(LEGACY_WALLET_KEY);
     } catch (e) {
-      console.warn('Failed to persist wallet', e);
+      console.warn('Failed to persist wallet session', e);
     }
-    loadBalances(address);
+    loadBalances(session.address);
+    loadPositions(session.address);
   };
 
-  // Disconnect wallet
   const handleDisconnect = () => {
-    setWalletAddress(null);
+    setWallet(null);
     setBalances([]);
+    setPositions([]);
     try {
       localStorage.removeItem(WALLET_STORAGE_KEY);
+      localStorage.removeItem(LEGACY_WALLET_KEY);
     } catch (e) {
       console.warn('Failed to clear wallet', e);
     }
@@ -92,58 +202,121 @@ export default function Home() {
     return matchesCategory && matchesSearch;
   });
 
-  const handleOpenTrade = (market: Market) => {
+  const handleOpenTrade = (market: Market, side: 'YES' | 'NO') => {
     setSelectedMarket(market);
+    setSelectedSide(side);
     setIsTradeOpen(true);
   };
 
-  const handleTradeSuccess = (marketId: number, outcome: 'YES' | 'NO', amount: number) => {
+  const handleTradeSuccess = (
+    marketId: number,
+    outcome: 'YES' | 'NO',
+    amountUnits: number,
+    txHash: string
+  ) => {
+    const addedStroops = Math.round(amountUnits * POLAI_CONFIG.stroopsPerUnit);
     setMarkets((prev) =>
-      prev.map((m) => {
-        if (m.id === marketId) {
-          const addedStroops = amount * 10000000;
-          return {
-            ...m,
-            total_yes_amount: outcome === 'YES' ? m.total_yes_amount + addedStroops : m.total_yes_amount,
-            total_no_amount: outcome === 'NO' ? m.total_no_amount + addedStroops : m.total_no_amount,
-          };
-        }
-        return m;
-      })
+      prev.map((m) =>
+        m.id === marketId
+          ? {
+              ...m,
+              total_yes_amount:
+                outcome === 'YES' ? m.total_yes_amount + addedStroops : m.total_yes_amount,
+              total_no_amount:
+                outcome === 'NO' ? m.total_no_amount + addedStroops : m.total_no_amount,
+            }
+          : m
+      )
     );
-    if (walletAddress) {
-      loadBalances(walletAddress);
+    if (wallet) {
+      setPositions((prev) => [
+        {
+          id: txHash,
+          market_id: marketId,
+          user: wallet.address,
+          outcome,
+          amount: addedStroops,
+          tx_hash: txHash,
+          claimed: false,
+          created_at: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+      loadBalances(wallet.address);
+      loadPositions(wallet.address);
+    }
+    loadMarkets();
+  };
+
+  const handleMarketCreated = (created: Market) => {
+    setMarkets((prev) => [created, ...prev.filter((m) => m.id !== created.id)]);
+    loadMarkets();
+  };
+
+  const handleMarketResolved = (resolved: Market) => {
+    setMarkets((prev) => prev.map((m) => (m.id === resolved.id ? resolved : m)));
+    loadMarkets();
+    if (wallet) {
+      loadPositions(wallet.address);
     }
   };
 
-  // Preferred displayed balance: USDC if user holds USDC, otherwise native XLM
-  const primaryBalance = balances.find((b) => b.asset === 'USDC') || balances[0] || { asset: 'XLM', balance: '0.00' };
+  const handlePositionClaimed = (marketId: number) => {
+    setPositions((prev) =>
+      prev.map((p) => (p.market_id === marketId ? { ...p, claimed: true } : p))
+    );
+    if (wallet) {
+      loadBalances(wallet.address);
+      loadPositions(wallet.address);
+    }
+  };
+
+  const primaryBalance =
+    balances.find((b) => b.asset === POLAI_CONFIG.collateralSymbol) ||
+    balances[0] || { asset: POLAI_CONFIG.collateralSymbol, balance: '0.00' };
 
   return (
     <div className="min-h-screen bg-black text-white flex flex-col font-sans">
       {/* NVIDIA Style Global Header */}
       <header className="sticky top-0 z-40 border-b border-[#262626] bg-black">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4 gap-3">
           <div className="flex items-center space-x-3">
             <div className="flex h-7 w-7 items-center justify-center bg-[#76b900] text-black">
               <Zap className="h-4 w-4 fill-black text-black" />
             </div>
             <div className="flex items-baseline space-x-2">
-              <span className="text-base font-extrabold tracking-wider uppercase text-white">POLAI</span>
-              <span className="text-[10px] font-mono tracking-widest text-[#76b900]">/ PREDICTION ENGINE</span>
+              <span className="text-base font-extrabold tracking-wider uppercase text-white">
+                POLAI
+              </span>
+              <span className="hidden sm:inline text-[10px] font-mono tracking-widest text-[#76b900]">
+                / PREDICTION ENGINE
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center space-x-3">
-            {walletAddress ? (
-              <div className="flex items-center space-x-2 border border-[#262626] bg-[#0d0d0d] px-3.5 py-1.5 font-mono text-xs" style={{ borderRadius: '2px' }}>
+          <div className="flex items-center space-x-2.5">
+            <button
+              onClick={() => (wallet ? setIsCreateOpen(true) : setIsWalletOpen(true))}
+              className="nv-btn-outline flex items-center space-x-1.5 px-3 py-2 text-xs tracking-wider uppercase"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">New Market</span>
+            </button>
+
+            {wallet ? (
+              <div
+                className="flex items-center space-x-2 border border-[#262626] bg-[#0d0d0d] px-3 py-1.5 font-mono text-xs"
+                style={{ borderRadius: '2px' }}
+              >
                 <span className="h-1.5 w-1.5 bg-[#76b900] animate-pulse" />
                 <span className="text-[#a7a7a7]">
-                  {walletAddress.slice(0, 4)}...{walletAddress.slice(-4)}
+                  {wallet.address.slice(0, 4)}...{wallet.address.slice(-4)}
                 </span>
                 <span className="text-[#333333]">|</span>
                 <span className="text-white font-bold flex items-center space-x-1">
-                  <span>{primaryBalance.balance} {primaryBalance.asset}</span>
+                  <span>
+                    {primaryBalance.balance} {primaryBalance.asset}
+                  </span>
                   {loadingBalances && (
                     <RefreshCw className="h-2.5 w-2.5 animate-spin text-[#76b900]" />
                   )}
@@ -151,7 +324,7 @@ export default function Home() {
                 <button
                   onClick={handleDisconnect}
                   title="Disconnect wallet"
-                  className="ml-2 text-[#757575] hover:text-[#e52020] transition-colors"
+                  className="ml-1 text-[#757575] hover:text-[#e52020] transition-colors"
                 >
                   <LogOut className="h-3 w-3" />
                 </button>
@@ -170,74 +343,179 @@ export default function Home() {
       </header>
 
       {/* NVIDIA Dark Hero Chapter */}
-      <section className="relative border-b border-[#262626] bg-[#050505] py-14">
+      <section className="relative border-b border-[#262626] bg-[#050505] py-12">
         <div className="mx-auto max-w-7xl px-6">
-          <div className="max-w-3xl">
-            <div className="flex items-center space-x-2 text-[11px] font-mono uppercase tracking-widest text-[#76b900]">
-              <span>STELLAR SOROBAN PROTOCOL</span>
-              <span>•</span>
-              <span>HIGH-THROUGHPUT EXECUTION</span>
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <div className="max-w-3xl">
+              <div className="flex items-center space-x-2 text-[11px] font-mono uppercase tracking-widest text-[#76b900]">
+                <span>STELLAR SOROBAN PROTOCOL</span>
+                <span>•</span>
+                <span>COLLATERALIZED ESCROW POOLS</span>
+              </div>
+              <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-5xl text-white uppercase">
+                Decentralized <span className="text-[#76b900]">Intelligence</span> &amp; Probability Markets
+              </h1>
+              <p className="mt-4 text-sm text-[#898989] leading-relaxed max-w-2xl">
+                Engineering-grade binary prediction markets settled by Soroban smart contracts on the Stellar ledger.
+                Real-time odds calculation, deterministic token escrow pools, and sub-second transaction finality.
+              </p>
             </div>
-            <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-5xl text-white uppercase">
-              Decentralized <span className="text-[#76b900]">Intelligence</span> & Probability Markets
-            </h1>
-            <p className="mt-4 text-sm text-[#898989] leading-relaxed max-w-2xl">
-              Engineering-grade binary prediction markets settled by Soroban smart contracts on the Stellar ledger.
-              Real-time odds calculation, deterministic escrow pools, and sub-second transaction finality.
-            </p>
+
+            {/* Live Protocol Telemetry Strip */}
+            <div
+              className="border border-[#262626] bg-[#0d0d0d] px-4 py-3 font-mono text-[11px] space-y-1.5 min-w-[260px]"
+              style={{ borderRadius: '2px' }}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[#757575] flex items-center space-x-1.5">
+                  <Activity className="h-3 w-3 text-[#76b900]" />
+                  <span>SYNC STATUS</span>
+                </span>
+                <span className={dataSource === 'live' ? 'text-[#76b900] font-bold' : 'text-[#ef9100]'}>
+                  {dataSource === 'live' ? 'LIVE API' : 'PREVIEW MODE'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[#757575]">INDEXER LEDGER</span>
+                <span className="text-white">
+                  {backendHealth?.indexer?.enabled
+                    ? `#${backendHealth.indexer.last_ledger || 'SYNCING'}`
+                    : 'RPC DIRECT'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[#757575]">CONTRACT</span>
+                <a
+                  href={explorerContractUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#76b900] hover:underline inline-flex items-center space-x-1"
+                >
+                  <span>
+                    {POLAI_CONFIG.contractId.slice(0, 6)}...{POLAI_CONFIG.contractId.slice(-4)}
+                  </span>
+                  <ExternalLink className="h-2.5 w-2.5" />
+                </a>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
       {/* Main Content Area */}
-      <main className="mx-auto max-w-7xl flex-1 px-6 py-10 w-full">
-        {/* Section Headline & Category Controls */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-8 border-b border-[#1a1a1a]">
-          <div className="flex items-center space-x-1 overflow-x-auto">
-            {categories.map((cat) => (
-              <button
-                key={cat}
-                onClick={() => setSelectedCategory(cat)}
-                className={`px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${
-                  selectedCategory === cat
-                    ? 'bg-white text-black'
-                    : 'bg-transparent text-[#898989] hover:text-white'
-                }`}
-                style={{ borderRadius: '2px' }}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
-
-          <div className="relative w-full sm:w-80">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#5e5e5e]" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter markets by keyword..."
-              className="w-full border border-[#262626] bg-[#0d0d0d] py-2 pl-9 pr-3 text-xs text-white placeholder-[#5e5e5e] focus:border-[#76b900] focus:outline-none font-mono"
+      <main className="mx-auto max-w-7xl flex-1 px-6 py-8 w-full">
+        {/* Top View Tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-[#1a1a1a]">
+          <div className="flex items-center space-x-2">
+            <button
+              onClick={() => setActiveTab('markets')}
+              className={`px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${
+                activeTab === 'markets'
+                  ? 'bg-[#76b900] text-black'
+                  : 'border border-[#262626] bg-[#0d0d0d] text-[#898989] hover:text-white'
+              }`}
               style={{ borderRadius: '2px' }}
-            />
+            >
+              Prediction Markets ({markets.length})
+            </button>
+            <button
+              onClick={() => setActiveTab('positions')}
+              className={`px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${
+                activeTab === 'positions'
+                  ? 'bg-[#76b900] text-black'
+                  : 'border border-[#262626] bg-[#0d0d0d] text-[#898989] hover:text-white'
+              }`}
+              style={{ borderRadius: '2px' }}
+            >
+              My Positions ({positions.length})
+            </button>
           </div>
+
+          <button
+            onClick={() => {
+              loadMarkets();
+              if (wallet) {
+                loadBalances(wallet.address);
+                loadPositions(wallet.address);
+              }
+            }}
+            className="text-xs font-mono uppercase text-[#898989] hover:text-[#76b900] inline-flex items-center space-x-1.5"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loadingMarkets ? 'animate-spin text-[#76b900]' : ''}`} />
+            <span>Refresh Feed</span>
+          </button>
         </div>
 
-        {/* Markets Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-8">
-          {filteredMarkets.map((market) => (
-            <MarketCard
-              key={market.id}
-              market={market}
-              onSelect={handleOpenTrade}
-            />
-          ))}
-        </div>
+        {activeTab === 'markets' ? (
+          <>
+            {/* Category Controls & Search */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-6">
+              <div className="flex items-center space-x-1 overflow-x-auto">
+                {categories.map((cat) => (
+                  <button
+                    key={cat}
+                    onClick={() => setSelectedCategory(cat)}
+                    className={`px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${
+                      selectedCategory === cat
+                        ? 'bg-white text-black'
+                        : 'bg-transparent text-[#898989] hover:text-white'
+                    }`}
+                    style={{ borderRadius: '2px' }}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
 
-        {filteredMarkets.length === 0 && (
-          <div className="text-center py-20 text-[#5e5e5e] text-xs font-mono uppercase tracking-widest">
-            No active prediction streams found for the current query.
-          </div>
+              <div className="relative w-full sm:w-80">
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#5e5e5e]" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Filter markets by keyword..."
+                  className="w-full border border-[#262626] bg-[#0d0d0d] py-2 pl-9 pr-3 text-xs text-white placeholder-[#5e5e5e] focus:border-[#76b900] focus:outline-none font-mono"
+                  style={{ borderRadius: '2px' }}
+                />
+              </div>
+            </div>
+
+            {/* Markets Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {filteredMarkets.map((market) => {
+                const canResolve =
+                  wallet !== null &&
+                  (wallet.address === market.resolver ||
+                    wallet.address === POLAI_CONFIG.adminAddress);
+                return (
+                  <MarketCard
+                    key={market.id}
+                    market={market}
+                    nowMs={nowMs}
+                    canResolve={canResolve}
+                    onSelect={handleOpenTrade}
+                    onResolve={setResolveTarget}
+                  />
+                );
+              })}
+            </div>
+
+            {filteredMarkets.length === 0 && (
+              <div className="text-center py-20 text-[#5e5e5e] text-xs font-mono uppercase tracking-widest">
+                No active prediction streams found for the current query.
+              </div>
+            )}
+          </>
+        ) : (
+          <PortfolioPanel
+            wallet={wallet}
+            positions={positions}
+            markets={markets}
+            loading={loadingPositions}
+            onRefresh={() => wallet && loadPositions(wallet.address)}
+            onClaimed={handlePositionClaimed}
+            onConnectWallet={() => setIsWalletOpen(true)}
+          />
         )}
       </main>
 
@@ -247,9 +525,31 @@ export default function Home() {
           <div>
             <div className="font-bold text-white uppercase tracking-wider mb-3">Protocol</div>
             <ul className="space-y-2 text-[#898989]">
-              <li><a href="#" className="hover:text-white">Smart Contracts</a></li>
-              <li><a href="#" className="hover:text-white">Soroban RPC</a></li>
-              <li><a href="#" className="hover:text-white">Parimutuel Pools</a></li>
+              <li>
+                <a
+                  href={explorerContractUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-white"
+                >
+                  Smart Contracts
+                </a>
+              </li>
+              <li>
+                <a
+                  href={POLAI_CONFIG.sorobanRpcUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-white"
+                >
+                  Soroban RPC
+                </a>
+              </li>
+              <li>
+                <a href="https://github.com/polaiLabs/polai-contracts" className="hover:text-white">
+                  Parimutuel Escrow
+                </a>
+              </li>
             </ul>
           </div>
           <div>
@@ -257,21 +557,21 @@ export default function Home() {
             <ul className="space-y-2 text-[#898989]">
               <li><a href="https://stellar.org" className="hover:text-white">Stellar Network</a></li>
               <li><a href="https://drips.network/wave" className="hover:text-white">Drips Wave Program</a></li>
-              <li><a href="#" className="hover:text-white">Open Source Grants</a></li>
+              <li><a href="https://developers.stellar.org" className="hover:text-white">Soroban Docs</a></li>
             </ul>
           </div>
           <div>
             <div className="font-bold text-white uppercase tracking-wider mb-3">Developers</div>
             <ul className="space-y-2 text-[#898989]">
               <li><a href="https://github.com/polaiLabs" className="hover:text-white">GitHub Repositories</a></li>
-              <li><a href="#" className="hover:text-white">API Specifications</a></li>
-              <li><a href="#" className="hover:text-white">Bug Bounty</a></li>
+              <li><a href="https://github.com/polaiLabs/polai-backend" className="hover:text-white">Indexer &amp; REST API</a></li>
+              <li><a href="https://github.com/polaiLabs/polai-frontend" className="hover:text-white">Web Client</a></li>
             </ul>
           </div>
           <div>
             <div className="font-bold text-white uppercase tracking-wider mb-3">Architecture</div>
             <p className="text-[11px] leading-relaxed text-[#757575]">
-              Engineered according to the NVIDIA Design System. Built with 2px precision radius, high-contrast monospace typography, and live on-chain balances.
+              Engineered according to the NVIDIA Design System. Built with 2px precision radius, high-contrast monospace typography, and real Soroban escrow settlements.
             </p>
           </div>
         </div>
@@ -284,12 +584,31 @@ export default function Home() {
 
       {/* Modals */}
       <TradeModal
+        key={`${selectedMarket?.id ?? 'none'}-${selectedSide}-${isTradeOpen}`}
         market={selectedMarket}
+        initialOutcome={selectedSide}
         isOpen={isTradeOpen}
         onClose={() => setIsTradeOpen(false)}
-        walletAddress={walletAddress}
+        wallet={wallet}
         userBalance={primaryBalance}
+        onRequireWallet={() => setIsWalletOpen(true)}
         onTradeSuccess={handleTradeSuccess}
+      />
+
+      <CreateMarketModal
+        isOpen={isCreateOpen}
+        onClose={() => setIsCreateOpen(false)}
+        wallet={wallet}
+        onRequireWallet={() => setIsWalletOpen(true)}
+        onCreated={handleMarketCreated}
+      />
+
+      <ResolveModal
+        market={resolveTarget}
+        isOpen={resolveTarget !== null}
+        onClose={() => setResolveTarget(null)}
+        wallet={wallet}
+        onResolved={handleMarketResolved}
       />
 
       <WalletModal

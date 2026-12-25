@@ -5,14 +5,29 @@ import {
   getNetwork,
   signTransaction,
 } from '@stellar/freighter-api';
+import { WalletProviderId, WalletSession } from './types';
 
-export interface WalletConnection {
-  address: string;
-  network?: string;
-  walletName: string;
+function formatFreighterError(err: unknown, fallback: string): string {
+  if (!err) return fallback;
+  if (typeof err === 'string') return err;
+  if (typeof err === 'object' && 'message' in err && typeof (err as { message?: unknown }).message === 'string') {
+    return (err as { message: string }).message;
+  }
+  return fallback;
 }
 
-export async function connectFreighter(): Promise<WalletConnection> {
+interface XBullSDKWindow {
+  xBullSDK?: {
+    connect: () => Promise<string>;
+    sign: (params: {
+      xdr: string;
+      publicKey?: string;
+      network?: string;
+    }) => Promise<string | { signedXdr?: string; xdr?: string }>;
+  };
+}
+
+export async function connectFreighter(): Promise<WalletSession> {
   if (typeof window === 'undefined') {
     throw new Error('Wallet connection is only available in the browser.');
   }
@@ -26,12 +41,16 @@ export async function connectFreighter(): Promise<WalletConnection> {
 
   const accessResult = await requestAccess();
   if (accessResult.error) {
-    throw new Error(accessResult.error || 'Access request rejected by user in Freighter.');
+    throw new Error(
+      formatFreighterError(accessResult.error, 'Access request rejected by user in Freighter.')
+    );
   }
 
   const addressResult = await getAddress();
   if (addressResult.error || !addressResult.address) {
-    throw new Error(addressResult.error || 'Failed to retrieve public address from Freighter.');
+    throw new Error(
+      formatFreighterError(addressResult.error, 'Failed to retrieve public address from Freighter.')
+    );
   }
 
   const networkResult = await getNetwork();
@@ -39,20 +58,18 @@ export async function connectFreighter(): Promise<WalletConnection> {
   return {
     address: addressResult.address,
     network: networkResult.network,
+    walletId: 'freighter',
     walletName: 'Freighter',
   };
 }
 
-export async function connectAlbedo(): Promise<WalletConnection> {
+export async function connectAlbedo(): Promise<WalletSession> {
   if (typeof window === 'undefined') {
     throw new Error('Albedo is only available in the browser.');
   }
 
-  // Albedo web-intent authentication
-  // https://albedo.link/
   const albedoModule = await import('@albedo-link/intent').catch(() => null);
   if (!albedoModule) {
-    // Direct URL intent fallback
     const width = 450;
     const height = 650;
     const left = window.screen.width / 2 - width / 2;
@@ -72,7 +89,9 @@ export async function connectAlbedo(): Promise<WalletConnection> {
         if (event.data?.pubkey) {
           resolve({
             address: event.data.pubkey,
+            walletId: 'albedo',
             walletName: 'Albedo',
+            network: 'testnet',
           });
         } else {
           reject(new Error(event.data?.error || 'Albedo signature canceled.'));
@@ -91,17 +110,94 @@ export async function connectAlbedo(): Promise<WalletConnection> {
     });
   }
 
-  const albedo = (albedoModule as { default?: { publicKey: (opts: Record<string, unknown>) => Promise<{ pubkey: string }> }; publicKey?: (opts: Record<string, unknown>) => Promise<{ pubkey: string }> });
-  const fn = albedo.default?.publicKey || albedo.publicKey;
-  if (!fn) {
-    throw new Error('Albedo client failed to initialize');
-  }
-  const res = await fn({});
+  const albedo = albedoModule.default;
+  const res = await albedo.publicKey({});
   return {
     address: res.pubkey,
     network: 'testnet',
+    walletId: 'albedo',
     walletName: 'Albedo',
   };
+}
+
+export async function connectXBull(): Promise<WalletSession> {
+  if (typeof window === 'undefined') {
+    throw new Error('xBull is only available in the browser.');
+  }
+
+  const xbull = (window as unknown as XBullSDKWindow).xBullSDK;
+  if (!xbull) {
+    throw new Error('xBull extension not detected. Install from https://xbull.app/');
+  }
+
+  const pubkey = await xbull.connect();
+  if (!pubkey) {
+    throw new Error('xBull connection rejected.');
+  }
+
+  return {
+    address: pubkey,
+    walletId: 'xbull',
+    walletName: 'xBull',
+  };
+}
+
+export async function signTransactionWithWallet(
+  transactionXdr: string,
+  walletId: WalletProviderId,
+  address: string,
+  networkPassphrase: string
+): Promise<string> {
+  if (typeof window === 'undefined') {
+    throw new Error('Transaction signing is only available in the browser.');
+  }
+
+  if (walletId === 'freighter') {
+    const res = await signTransaction(transactionXdr, {
+      networkPassphrase,
+      address,
+    });
+    if (res.error || !res.signedTxXdr) {
+      throw new Error(
+        formatFreighterError(res.error, 'Transaction signature rejected in Freighter.')
+      );
+    }
+    return res.signedTxXdr;
+  }
+
+  if (walletId === 'albedo') {
+    const albedoModule = await import('@albedo-link/intent');
+    const albedo = albedoModule.default;
+    const network = networkPassphrase.includes('Public Global') ? 'public' : 'testnet';
+    const res = await albedo.tx({
+      xdr: transactionXdr,
+      pubkey: address,
+      network,
+      submit: false,
+    });
+    if (!res.signed_envelope_xdr) {
+      throw new Error('Albedo did not return a signed transaction envelope.');
+    }
+    return res.signed_envelope_xdr;
+  }
+
+  if (walletId === 'xbull') {
+    const xbull = (window as unknown as XBullSDKWindow).xBullSDK;
+    if (!xbull || typeof xbull.sign !== 'function') {
+      throw new Error('xBull wallet extension not available for signing.');
+    }
+    const res = await xbull.sign({
+      xdr: transactionXdr,
+      publicKey: address,
+      network: networkPassphrase,
+    });
+    if (typeof res === 'string') return res;
+    if (res?.signedXdr) return res.signedXdr;
+    if (res?.xdr) return res.xdr;
+    throw new Error('xBull did not return a signed XDR envelope.');
+  }
+
+  throw new Error(`Unsupported wallet provider: ${walletId}`);
 }
 
 export { signTransaction };

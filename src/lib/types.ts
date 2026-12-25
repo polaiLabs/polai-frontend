@@ -1,3 +1,13 @@
+export type MarketOutcome = 'PENDING' | 'YES' | 'NO' | 'INVALID';
+export type WalletProviderId = 'freighter' | 'albedo' | 'xbull';
+
+export interface WalletSession {
+  address: string;
+  walletId: WalletProviderId;
+  walletName: string;
+  network?: string;
+}
+
 export interface Market {
   id: number;
   creator: string;
@@ -8,7 +18,8 @@ export interface Market {
   deadline: string;
   total_yes_amount: number;
   total_no_amount: number;
-  outcome: 'PENDING' | 'YES' | 'NO' | 'INVALID';
+  outcome: MarketOutcome;
+  resolved_at?: string | null;
   created_at: string;
 }
 
@@ -23,15 +34,31 @@ export interface UserPosition {
   created_at: string;
 }
 
+export interface BackendHealth {
+  status: string;
+  service: string;
+  db_driver: string;
+  contract_id?: string;
+  indexer?: {
+    enabled: boolean;
+    contract_id?: string;
+    last_ledger: number;
+    events_indexed: number;
+    last_sync_at?: string;
+    last_error?: string;
+  };
+}
+
 export const INITIAL_MARKETS: Market[] = [
   {
     id: 1,
-    creator: 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN',
-    resolver: 'GBJ66K3G44YF5YF5Z2KFXOYYPQQ4NGB5K7D2HQZ4DLY3O5ZJRPWZPO3V',
+    creator: 'GCBC42NQP56ZHPWYFR3GRET2B4ATHMK3UJPVP7ETVHJ73XFJVNEB24PM',
+    resolver: 'GCBC42NQP56ZHPWYFR3GRET2B4ATHMK3UJPVP7ETVHJ73XFJVNEB24PM',
     title: 'Will Stellar Soroban reach 50M total contract transactions in Q4?',
-    description: 'Resolves to YES if public ledger stats report 50,000,000+ contract invocations before Dec 31, 2026.',
+    description:
+      'Resolves to YES if public ledger stats report 50,000,000+ contract invocations before Dec 31, 2026.',
     category: 'Crypto',
-    deadline: '2026-11-15T00:00:00Z',
+    deadline: '2026-12-31T23:59:59Z',
     total_yes_amount: 68000000000,
     total_no_amount: 32000000000,
     outcome: 'PENDING',
@@ -39,10 +66,11 @@ export const INITIAL_MARKETS: Market[] = [
   },
   {
     id: 2,
-    creator: 'GBJ66K3G44YF5YF5Z2KFXOYYPQQ4NGB5K7D2HQZ4DLY3O5ZJRPWZPO3V',
-    resolver: 'GBJ66K3G44YF5YF5Z2KFXOYYPQQ4NGB5K7D2HQZ4DLY3O5ZJRPWZPO3V',
+    creator: 'GCBC42NQP56ZHPWYFR3GRET2B4ATHMK3UJPVP7ETVHJ73XFJVNEB24PM',
+    resolver: 'GCBC42NQP56ZHPWYFR3GRET2B4ATHMK3UJPVP7ETVHJ73XFJVNEB24PM',
     title: 'Will OpenAI publicly release GPT-5 before end of 2026?',
-    description: 'Resolves to YES upon public availability of OpenAI frontier model labeled GPT-5.',
+    description:
+      'Resolves to YES upon public availability of OpenAI frontier model labeled GPT-5.',
     category: 'AI/Tech',
     deadline: '2026-12-31T23:59:59Z',
     total_yes_amount: 42000000000,
@@ -52,10 +80,11 @@ export const INITIAL_MARKETS: Market[] = [
   },
   {
     id: 3,
-    creator: 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN',
-    resolver: 'GBJ66K3G44YF5YF5Z2KFXOYYPQQ4NGB5K7D2HQZ4DLY3O5ZJRPWZPO3V',
+    creator: 'GCBC42NQP56ZHPWYFR3GRET2B4ATHMK3UJPVP7ETVHJ73XFJVNEB24PM',
+    resolver: 'GCBC42NQP56ZHPWYFR3GRET2B4ATHMK3UJPVP7ETVHJ73XFJVNEB24PM',
     title: 'Will Rockstar Games launch GTA VI on PC before 2027?',
-    description: 'Resolves to YES if an official PC version is launched and playable before January 1, 2027.',
+    description:
+      'Resolves to YES if an official PC version is launched and playable before January 1, 2027.',
     category: 'Gaming',
     deadline: '2026-12-31T23:59:59Z',
     total_yes_amount: 78000000000,
@@ -65,12 +94,13 @@ export const INITIAL_MARKETS: Market[] = [
   },
   {
     id: 4,
-    creator: 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN',
-    resolver: 'GBJ66K3G44YF5YF5Z2KFXOYYPQQ4NGB5K7D2HQZ4DLY3O5ZJRPWZPO3V',
+    creator: 'GCBC42NQP56ZHPWYFR3GRET2B4ATHMK3UJPVP7ETVHJ73XFJVNEB24PM',
+    resolver: 'GCBC42NQP56ZHPWYFR3GRET2B4ATHMK3UJPVP7ETVHJ73XFJVNEB24PM',
     title: 'Will Protocol 26 pass on Stellar Mainnet by December 2026?',
-    description: 'Resolves to YES once validators officially vote and activate Protocol 26 on Stellar Mainnet.',
+    description:
+      'Resolves to YES once validators officially vote and activate Protocol 26 on Stellar Mainnet.',
     category: 'Governance',
-    deadline: '2026-12-15T18:00:00Z',
+    deadline: '2026-12-31T18:00:00Z',
     total_yes_amount: 55000000000,
     total_no_amount: 45000000000,
     outcome: 'PENDING',
