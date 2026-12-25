@@ -2,18 +2,54 @@
 
 import React from 'react';
 import { Market } from '@/lib/types';
-import { Clock } from 'lucide-react';
+import { POLAI_CONFIG } from '@/lib/config';
+import { Clock, ShieldCheck } from 'lucide-react';
 
 interface MarketCardProps {
   market: Market;
-  onSelect: (market: Market) => void;
+  nowMs?: number | null;
+  canResolve?: boolean;
+  onSelect: (market: Market, side: 'YES' | 'NO') => void;
+  onResolve?: (market: Market) => void;
 }
 
-export const MarketCard: React.FC<MarketCardProps> = ({ market, onSelect }) => {
+function formatDeadlineLabel(
+  deadlineIso: string,
+  nowMs: number | null
+): { label: string; expired: boolean } {
+  const ts = Date.parse(deadlineIso);
+  if (Number.isNaN(ts)) return { label: 'ACTIVE RUN', expired: false };
+  if (nowMs === null) {
+    return { label: `ENDS ${deadlineIso.slice(0, 10)}`, expired: false };
+  }
+  const diffMs = ts - nowMs;
+  if (diffMs <= 0) return { label: 'BETTING CLOSED', expired: true };
+  const days = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  const hours = Math.floor((diffMs % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+  if (days > 0) return { label: `${days}D ${hours}H LEFT`, expired: false };
+  const mins = Math.max(1, Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60)));
+  return { label: `${hours}H ${mins}M LEFT`, expired: false };
+}
+
+export const MarketCard: React.FC<MarketCardProps> = ({
+  market,
+  nowMs = null,
+  canResolve = false,
+  onSelect,
+  onResolve,
+}) => {
   const totalPool = market.total_yes_amount + market.total_no_amount;
   const yesShare = totalPool > 0 ? (market.total_yes_amount / totalPool) * 100 : 50;
   const noShare = 100 - yesShare;
-  const totalVolUSDC = totalPool / 10000000;
+  const totalVolUnits = totalPool / POLAI_CONFIG.stroopsPerUnit;
+  const { label: deadlineLabel, expired } = formatDeadlineLabel(market.deadline, nowMs);
+  const isResolved = market.outcome !== 'PENDING';
+  const tradingClosed = isResolved || expired;
+
+  const formattedVol =
+    totalVolUnits >= 1000
+      ? `${(totalVolUnits / 1000).toFixed(1)}K`
+      : totalVolUnits.toFixed(1);
 
   return (
     <div className="nv-card flex flex-col justify-between p-6 transition-all duration-150">
@@ -21,14 +57,20 @@ export const MarketCard: React.FC<MarketCardProps> = ({ market, onSelect }) => {
       <div className="nv-corner-square" />
 
       <div>
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-bold uppercase tracking-widest text-[#76b900]">
             {market.category}
           </span>
-          <div className="flex items-center space-x-1.5 text-xs text-[#898989]">
-            <Clock className="h-3 w-3" />
-            <span>ACTIVE RUN</span>
-          </div>
+          {isResolved ? (
+            <span className="border border-[#76b900] bg-[#1a2800] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#76b900]">
+              RESOLVED: {market.outcome}
+            </span>
+          ) : (
+            <div className="flex items-center space-x-1.5 text-xs font-mono text-[#898989]">
+              <Clock className="h-3 w-3" />
+              <span>{deadlineLabel}</span>
+            </div>
+          )}
         </div>
 
         <h3 className="mt-3 text-lg font-bold text-white leading-tight">
@@ -58,24 +100,44 @@ export const MarketCard: React.FC<MarketCardProps> = ({ market, onSelect }) => {
         </div>
 
         {/* Action Buttons */}
-        <div className="mt-4 flex items-center justify-between">
+        <div className="mt-4 flex items-center justify-between gap-2">
           <span className="text-xs font-mono text-[#757575]">
-            VOL: ${totalVolUSDC > 0 ? (totalVolUSDC / 1000).toFixed(1) + 'K' : '0.00'}
+            POOL: {formattedVol} {POLAI_CONFIG.collateralSymbol}
           </span>
 
-          <div className="flex space-x-2">
-            <button
-              onClick={() => onSelect(market)}
-              className="nv-btn-primary px-3.5 py-1.5 text-xs tracking-wider uppercase"
-            >
-              YES ${(yesShare / 100).toFixed(2)}
-            </button>
-            <button
-              onClick={() => onSelect(market)}
-              className="nv-btn-outline px-3.5 py-1.5 text-xs tracking-wider uppercase"
-            >
-              NO ${(noShare / 100).toFixed(2)}
-            </button>
+          <div className="flex items-center space-x-2">
+            {!isResolved && canResolve && onResolve && (
+              <button
+                onClick={() => onResolve(market)}
+                title="Settle market as designated resolver"
+                className="border border-[#404040] bg-black px-2.5 py-1.5 text-[11px] font-mono font-bold uppercase text-[#a7a7a7] hover:border-[#76b900] hover:text-[#76b900] flex items-center space-x-1"
+                style={{ borderRadius: '2px' }}
+              >
+                <ShieldCheck className="h-3 w-3" />
+                <span>Resolve</span>
+              </button>
+            )}
+
+            {!tradingClosed ? (
+              <>
+                <button
+                  onClick={() => onSelect(market, 'YES')}
+                  className="nv-btn-primary px-3 py-1.5 text-xs tracking-wider uppercase"
+                >
+                  YES ${(yesShare / 100).toFixed(2)}
+                </button>
+                <button
+                  onClick={() => onSelect(market, 'NO')}
+                  className="nv-btn-outline px-3 py-1.5 text-xs tracking-wider uppercase"
+                >
+                  NO ${(noShare / 100).toFixed(2)}
+                </button>
+              </>
+            ) : (
+              <span className="text-[11px] font-mono uppercase tracking-wider text-[#5e5e5e]">
+                {isResolved ? 'SETTLED' : 'AWAITING RESOLVER'}
+              </span>
+            )}
           </div>
         </div>
       </div>

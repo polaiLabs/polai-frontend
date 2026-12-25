@@ -2,12 +2,13 @@
 
 import React, { useState } from 'react';
 import { Wallet, AlertCircle, ExternalLink } from 'lucide-react';
-import { connectFreighter, connectAlbedo } from '@/lib/stellar-wallet';
+import { connectFreighter, connectAlbedo, connectXBull } from '@/lib/stellar-wallet';
+import { WalletProviderId, WalletSession } from '@/lib/types';
 
 interface WalletModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onConnect: (address: string) => void;
+  onConnect: (session: WalletSession) => void;
 }
 
 export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onConnect }) => {
@@ -17,38 +18,29 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
 
   if (!isOpen) return null;
 
-  const handleConnect = async (walletId: string, walletName: string) => {
+  const handleConnect = async (walletId: WalletProviderId, walletName: string) => {
     setLoadingWallet(walletName);
     setErrorMessage(null);
     setInstallUrl(null);
 
     try {
+      let session: WalletSession;
       if (walletId === 'freighter') {
-        const connection = await connectFreighter();
-        onConnect(connection.address);
-        onClose();
+        session = await connectFreighter();
       } else if (walletId === 'albedo') {
-        const connection = await connectAlbedo();
-        onConnect(connection.address);
-        onClose();
-      } else if (walletId === 'xbull') {
-        // xBull injected window.xBullSDK check
-        const xbull = (window as unknown as { xBullSDK?: { connect: () => Promise<string> } }).xBullSDK;
-        if (!xbull) {
-          setInstallUrl('https://xbull.app/');
-          throw new Error('xBull extension not detected. Click below to install xBull.');
-        }
-        const pubkey = await xbull.connect();
-        onConnect(pubkey);
-        onClose();
+        session = await connectAlbedo();
       } else {
-        throw new Error('Wallet integration coming soon.');
+        session = await connectXBull();
       }
+      onConnect(session);
+      onClose();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to connect wallet';
       setErrorMessage(msg);
       if (msg.includes('freighter.app')) {
         setInstallUrl('https://www.freighter.app/');
+      } else if (msg.includes('xbull.app')) {
+        setInstallUrl('https://xbull.app/');
       }
     } finally {
       setLoadingWallet(null);
@@ -101,15 +93,29 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
         )}
 
         <p className="mt-3 text-xs text-[#a7a7a7] leading-relaxed">
-          Connect your actual Stellar browser extension or hardware wallet to authenticate and sign Soroban smart contract transactions on Testnet / Mainnet.
+          Connect your Stellar browser extension or web signer to authenticate and sign Soroban prediction market transactions on Testnet / Mainnet.
         </p>
 
         <div className="mt-5 space-y-2">
-          {[
-            { id: 'freighter', name: 'Freighter Wallet', desc: 'Official Stellar Development Foundation browser signer' },
-            { id: 'albedo', name: 'Albedo', desc: 'Zero-install web popup signer with hardware support' },
-            { id: 'xbull', name: 'xBull Wallet', desc: 'Secure desktop & mobile browser extension' },
-          ].map((w) => (
+          {(
+            [
+              {
+                id: 'freighter' as const,
+                name: 'Freighter Wallet',
+                desc: 'Official Stellar Development Foundation browser signer',
+              },
+              {
+                id: 'albedo' as const,
+                name: 'Albedo',
+                desc: 'Zero-install web popup signer with hardware support',
+              },
+              {
+                id: 'xbull' as const,
+                name: 'xBull Wallet',
+                desc: 'Secure desktop & mobile browser extension',
+              },
+            ]
+          ).map((w) => (
             <button
               key={w.id}
               onClick={() => handleConnect(w.id, w.name)}
