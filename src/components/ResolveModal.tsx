@@ -47,7 +47,7 @@ export const ResolveModal: React.FC<ResolveModalProps> = ({
       });
 
       setTxHash(chainRes.txHash);
-      setStatusMessage('Updating resolution state in Polai API...');
+      setStatusMessage('Updating resolution state in Polai Stellar API...');
 
       let updated: Market;
       try {
@@ -80,16 +80,16 @@ export const ResolveModal: React.FC<ResolveModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
       <div
-        className="relative w-full max-w-md border border-[#262626] bg-[#0d0d0d] p-6 text-white shadow-2xl"
+        className="relative w-full max-w-md border border-[#262626] bg-[#0a0a0c] p-6 text-white shadow-2xl"
         style={{ borderRadius: '2px' }}
       >
-        <div className="nv-corner-square" />
+        <div className="st-corner-accent" />
 
         <div className="flex items-center justify-between pb-4 border-b border-[#262626]">
           <div className="flex items-center space-x-2">
-            <ShieldCheck className="h-4 w-4 text-[#76b900]" />
+            <ShieldCheck className="h-4 w-4 text-[#fdda24]" />
             <h3 className="text-sm font-bold tracking-wider uppercase text-white">
-              Resolve Market #{market.id}
+              Resolve Soroban Market #{market.id}
             </h3>
           </div>
           <button
@@ -106,7 +106,7 @@ export const ResolveModal: React.FC<ResolveModalProps> = ({
 
         {error && (
           <div
-            className="mt-4 border border-[#e52020]/40 bg-[#e52020]/10 p-3 text-xs text-[#e52020] flex items-start space-x-2"
+            className="mt-4 border border-[#ef4444]/40 bg-[#ef4444]/10 p-3 text-xs text-[#ef4444] flex items-start space-x-2"
             style={{ borderRadius: '2px' }}
           >
             <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
@@ -122,7 +122,7 @@ export const ResolveModal: React.FC<ResolveModalProps> = ({
               onClick={() => setOutcome(opt)}
               className={`border py-3 font-mono text-xs font-bold uppercase tracking-wider transition-colors ${
                 outcome === opt
-                  ? 'border-[#76b900] bg-[#1a2800] text-[#76b900]'
+                  ? 'border-[#fdda24] bg-[#fdda24]/15 text-[#fdda24]'
                   : 'border-[#262626] bg-black text-[#898989] hover:border-[#404040]'
               }`}
               style={{ borderRadius: '2px' }}
@@ -134,14 +134,14 @@ export const ResolveModal: React.FC<ResolveModalProps> = ({
 
         <p className="mt-3 text-[11px] font-mono text-[#757575]">
           {outcome === 'INVALID'
-            ? 'INVALID refunds 100% of escrowed collateral to every participant.'
+            ? 'INVALID refunds 100% of escrowed Stellar SAC collateral to every participant.'
             : `Settling as ${outcome} unlocks proportional parimutuel claims for ${outcome} bettors.`}
         </p>
 
         <div className="mt-5">
           {txHash ? (
             <div
-              className="border border-[#76b900] bg-[#1a2800] p-3 text-xs text-[#76b900] flex items-center justify-between"
+              className="border border-[#22c55e] bg-[#22c55e]/15 p-3 text-xs text-[#22c55e] flex items-center justify-between"
               style={{ borderRadius: '2px' }}
             >
               <div className="flex items-center space-x-2">
@@ -154,7 +154,7 @@ export const ResolveModal: React.FC<ResolveModalProps> = ({
                 rel="noopener noreferrer"
                 className="inline-flex items-center space-x-1 underline font-mono"
               >
-                <span>TX</span>
+                <span>Stellar Expert</span>
                 <ExternalLink className="h-3 w-3" />
               </a>
             </div>
@@ -162,7 +162,7 @@ export const ResolveModal: React.FC<ResolveModalProps> = ({
             <button
               onClick={handleResolve}
               disabled={loading}
-              className="nv-btn-primary w-full py-3 text-xs tracking-wider uppercase disabled:opacity-40"
+              className="st-btn-primary w-full py-3 text-xs tracking-wider uppercase disabled:opacity-40"
             >
               {loading ? statusMessage || 'Settling on Soroban...' : `Finalize Resolution (${outcome})`}
             </button>

@@ -1,5 +1,5 @@
 import { POLAI_CONFIG } from './config';
-import { BackendHealth, Market, UserPosition } from './types';
+import { BackendHealth, Market, StellarNetworkStatus, UserPosition } from './types';
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${POLAI_CONFIG.apiUrl}${path}`, {
@@ -32,6 +32,10 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
 
 export async function fetchBackendHealth(): Promise<BackendHealth> {
   return apiRequest<BackendHealth>('/health');
+}
+
+export async function fetchStellarNetworkStatus(): Promise<StellarNetworkStatus> {
+  return apiRequest<StellarNetworkStatus>('/api/stellar/network');
 }
 
 export async function fetchMarkets(category?: string): Promise<Market[]> {

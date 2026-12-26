@@ -1,4 +1,4 @@
-import { POLAI_CONFIG } from './config';
+import { POLAI_CONFIG, isMainnet } from './config';
 
 export interface StellarBalance {
   asset: string;
@@ -33,5 +33,22 @@ export async function fetchStellarBalances(address: string): Promise<StellarBala
   } catch (err) {
     console.error('Failed to fetch Stellar balances:', err);
     return [{ asset: POLAI_CONFIG.collateralSymbol, balance: '0.00' }];
+  }
+}
+
+export async function fundTestnetWithFriendbot(address: string): Promise<void> {
+  if (isMainnet()) {
+    throw new Error('Friendbot faucet is only available on Stellar Testnet.');
+  }
+  const res = await fetch(
+    `${POLAI_CONFIG.friendbotUrl}/?addr=${encodeURIComponent(address)}`,
+    { cache: 'no-store' }
+  );
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    if (text.includes('createAccountAlreadyExist')) {
+      return;
+    }
+    throw new Error('Friendbot funding request failed. Your Testnet account may already be funded.');
   }
 }

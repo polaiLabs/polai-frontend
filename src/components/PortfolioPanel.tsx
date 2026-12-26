@@ -42,22 +42,21 @@ export const PortfolioPanel: React.FC<PortfolioPanelProps> = ({
 
   if (!wallet) {
     return (
-      <div className="nv-card p-10 text-center mt-8">
-        <div className="nv-corner-square" />
+      <div className="st-card p-10 text-center mt-8">
+        <div className="st-corner-accent" />
         <p className="text-xs font-mono uppercase tracking-widest text-[#898989]">
-          Connect your Stellar wallet to inspect open bets and claim escrowed Soroban payouts.
+          Connect your Stellar wallet to inspect open stakes and claim escrowed Soroban payouts.
         </p>
         <button
           onClick={onConnectWallet}
-          className="nv-btn-primary mt-5 px-5 py-2.5 text-xs uppercase tracking-wider"
+          className="st-btn-primary mt-5 px-5 py-2.5 text-xs uppercase tracking-wider"
         >
-          Connect Wallet
+          Connect Stellar Wallet
         </button>
       </div>
     );
   }
 
-  // Group user's bets per market (contract tracks aggregate position per (user, market_id))
   const marketMap = new Map<number, Market>(markets.map((m) => [m.id, m]));
   const groupedMap = new Map<number, GroupedPosition>();
 
@@ -115,7 +114,7 @@ export const PortfolioPanel: React.FC<PortfolioPanelProps> = ({
           tx_hash: res.txHash,
         });
       } catch {
-        // Indexer will also sync mkt_clm event asynchronously
+        // Soroban RPC indexer will also sync mkt_clm asynchronously
       }
 
       onClaimed(item.marketId);
@@ -131,12 +130,12 @@ export const PortfolioPanel: React.FC<PortfolioPanelProps> = ({
     <div className="mt-8 space-y-4">
       <div className="flex items-center justify-between">
         <div className="text-xs font-mono uppercase tracking-widest text-[#898989]">
-          Active &amp; Settled Positions ({grouped.length})
+          Stellar Soroban Positions ({grouped.length})
         </div>
         <button
           onClick={onRefresh}
           disabled={loading}
-          className="nv-btn-outline px-3 py-1.5 text-[11px] font-mono uppercase flex items-center space-x-1.5"
+          className="st-btn-outline px-3 py-1.5 text-[11px] font-mono uppercase flex items-center space-x-1.5"
         >
           <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
           <span>Sync</span>
@@ -145,7 +144,7 @@ export const PortfolioPanel: React.FC<PortfolioPanelProps> = ({
 
       {errorMsg && (
         <div
-          className="border border-[#e52020]/40 bg-[#e52020]/10 p-3 text-xs text-[#e52020] flex items-start space-x-2"
+          className="border border-[#ef4444]/40 bg-[#ef4444]/10 p-3 text-xs text-[#ef4444] flex items-start space-x-2"
           style={{ borderRadius: '2px' }}
         >
           <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
@@ -154,8 +153,8 @@ export const PortfolioPanel: React.FC<PortfolioPanelProps> = ({
       )}
 
       {grouped.length === 0 ? (
-        <div className="nv-card p-10 text-center">
-          <div className="nv-corner-square" />
+        <div className="st-card p-10 text-center">
+          <div className="st-corner-accent" />
           <p className="text-xs font-mono uppercase tracking-widest text-[#5e5e5e]">
             No positions recorded for {wallet.address.slice(0, 6)}...{wallet.address.slice(-4)}.
           </p>
@@ -174,20 +173,20 @@ export const PortfolioPanel: React.FC<PortfolioPanelProps> = ({
             const claimTx = claimedTxs[item.marketId];
 
             return (
-              <div key={item.marketId} className="nv-card p-5 flex flex-col justify-between">
-                <div className="nv-corner-square" />
+              <div key={item.marketId} className="st-card p-5 flex flex-col justify-between">
+                <div className="st-corner-accent" />
                 <div>
                   <div className="flex items-center justify-between text-[11px] font-mono uppercase">
-                    <span className="text-[#76b900]">
-                      MARKET #{item.marketId} • {item.outcome}
+                    <span className="text-[#fdda24]">
+                      SOROBAN #{item.marketId} • {item.outcome}
                     </span>
                     <span
                       className={
                         item.market?.outcome === 'PENDING'
                           ? 'text-[#898989]'
                           : item.market?.outcome === item.outcome || item.market?.outcome === 'INVALID'
-                          ? 'text-[#76b900]'
-                          : 'text-[#e52020]'
+                          ? 'text-[#22c55e]'
+                          : 'text-[#ef4444]'
                       }
                     >
                       {item.market ? `STATUS: ${item.market.outcome}` : 'SYNCING'}
@@ -195,7 +194,7 @@ export const PortfolioPanel: React.FC<PortfolioPanelProps> = ({
                   </div>
 
                   <h4 className="mt-2 text-sm font-bold text-white leading-snug">
-                    {item.market?.title || `On-Chain Market #${item.marketId}`}
+                    {item.market?.title || `Soroban Market #${item.marketId}`}
                   </h4>
 
                   <div className="mt-4 grid grid-cols-2 gap-2 border border-[#262626] bg-black p-3 font-mono text-xs">
@@ -209,7 +208,7 @@ export const PortfolioPanel: React.FC<PortfolioPanelProps> = ({
                       <div className="text-[10px] text-[#757575]">
                         {item.market?.outcome === 'PENDING' ? 'SETTLEMENT' : 'PAYOUT'}
                       </div>
-                      <div className="text-[#76b900] font-bold mt-0.5">
+                      <div className="text-[#fdda24] font-bold mt-0.5">
                         {payoutUnits === null
                           ? 'PENDING'
                           : `${payoutUnits.toFixed(2)} ${POLAI_CONFIG.collateralSymbol}`}
@@ -223,14 +222,14 @@ export const PortfolioPanel: React.FC<PortfolioPanelProps> = ({
                     href={explorerTxUrl(claimTx || item.txHashes[0])}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center space-x-1 text-[11px] font-mono text-[#898989] hover:text-[#76b900]"
+                    className="inline-flex items-center space-x-1 text-[11px] font-mono text-[#898989] hover:text-[#fdda24]"
                   >
-                    <span>VIEW TX</span>
+                    <span>STELLAR EXPERT</span>
                     <ExternalLink className="h-3 w-3" />
                   </a>
 
                   {item.claimed || claimTx ? (
-                    <span className="inline-flex items-center space-x-1 text-xs font-mono font-bold text-[#76b900] uppercase">
+                    <span className="inline-flex items-center space-x-1 text-xs font-mono font-bold text-[#22c55e] uppercase">
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       <span>CLAIMED</span>
                     </span>
@@ -238,7 +237,7 @@ export const PortfolioPanel: React.FC<PortfolioPanelProps> = ({
                     <button
                       onClick={() => handleClaim(item)}
                       disabled={claimingMarketId === item.marketId}
-                      className="nv-btn-primary px-4 py-1.5 text-xs uppercase tracking-wider flex items-center space-x-1.5 disabled:opacity-40"
+                      className="st-btn-primary px-4 py-1.5 text-xs uppercase tracking-wider flex items-center space-x-1.5 disabled:opacity-40"
                     >
                       <Award className="h-3.5 w-3.5" />
                       <span>
@@ -249,7 +248,7 @@ export const PortfolioPanel: React.FC<PortfolioPanelProps> = ({
                     </button>
                   ) : (
                     <span className="text-[11px] font-mono uppercase text-[#5e5e5e]">
-                      {item.market?.outcome === 'PENDING' ? 'ESCROWED' : 'NO PAYOUT'}
+                      {item.market?.outcome === 'PENDING' ? 'IN ESCROW' : 'NO PAYOUT'}
                     </span>
                   )}
                 </div>

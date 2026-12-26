@@ -46,7 +46,6 @@ export const TradeModal: React.FC<TradeModalProps> = ({
   const numericAmount = parseFloat(amount) || 0;
   const amountStroops = Math.round(numericAmount * POLAI_CONFIG.stroopsPerUnit);
 
-  // Post-trade parimutuel projection: (stake * (totalPool + stake)) / (sidePool + stake)
   const sidePoolStroops = outcome === 'YES' ? market.total_yes_amount : market.total_no_amount;
   const newTotalPool = totalPool + amountStroops;
   const newSidePool = sidePoolStroops + amountStroops;
@@ -82,7 +81,7 @@ export const TradeModal: React.FC<TradeModalProps> = ({
       });
 
       setConfirmedTx(txHash);
-      setStatusMessage('Recording confirmed bet in Polai API...');
+      setStatusMessage('Recording confirmed bet in Polai Stellar API...');
 
       try {
         await recordBetApi({
@@ -93,7 +92,7 @@ export const TradeModal: React.FC<TradeModalProps> = ({
           tx_hash: txHash,
         });
       } catch {
-        // The backend Soroban event indexer will also reconcile bet_new automatically
+        // The Soroban RPC event indexer will also reconcile bet_new automatically
       }
 
       onTradeSuccess(market.id, outcome, numericAmount, txHash);
@@ -113,16 +112,16 @@ export const TradeModal: React.FC<TradeModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
       <div
-        className="relative w-full max-w-lg border border-[#262626] bg-[#0d0d0d] p-6 text-white shadow-2xl"
+        className="relative w-full max-w-lg border border-[#262626] bg-[#0a0a0c] p-6 text-white shadow-2xl"
         style={{ borderRadius: '2px' }}
       >
-        <div className="nv-corner-square" />
+        <div className="st-corner-accent" />
 
         <div className="flex items-center justify-between pb-4 border-b border-[#262626]">
           <div className="flex items-center space-x-2">
-            <TrendingUp className="h-4 w-4 text-[#76b900]" />
+            <TrendingUp className="h-4 w-4 text-[#fdda24]" />
             <h3 className="text-sm font-bold tracking-wider uppercase text-white">
-              Execute Prediction Order
+              Execute Soroban Escrow Order
             </h3>
           </div>
           <button
@@ -135,8 +134,8 @@ export const TradeModal: React.FC<TradeModalProps> = ({
         </div>
 
         <div className="mt-4">
-          <span className="text-[11px] font-mono font-bold uppercase text-[#76b900] tracking-widest">
-            MARKET #{market.id} • {market.category}
+          <span className="text-[11px] font-mono font-bold uppercase text-[#fdda24] tracking-widest">
+            SOROBAN MARKET #{market.id} • {market.category}
           </span>
           <h4 className="mt-1 text-base font-bold text-white leading-tight">
             {market.title}
@@ -145,7 +144,7 @@ export const TradeModal: React.FC<TradeModalProps> = ({
 
         {errorMessage && (
           <div
-            className="mt-4 border border-[#e52020]/40 bg-[#e52020]/10 p-3 text-xs text-[#e52020] flex items-start space-x-2"
+            className="mt-4 border border-[#ef4444]/40 bg-[#ef4444]/10 p-3 text-xs text-[#ef4444] flex items-start space-x-2"
             style={{ borderRadius: '2px' }}
           >
             <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
@@ -161,12 +160,12 @@ export const TradeModal: React.FC<TradeModalProps> = ({
             onClick={() => setOutcome('YES')}
             className={`flex flex-col items-center justify-center p-4 transition-all border ${
               outcome === 'YES'
-                ? 'border-[#76b900] bg-[#1a2800] text-[#76b900]'
+                ? 'border-[#22c55e] bg-[#22c55e]/15 text-[#22c55e]'
                 : 'border-[#262626] bg-[#000000] text-[#898989] hover:border-[#404040]'
             }`}
             style={{ borderRadius: '2px' }}
           >
-            <span className="text-xs font-bold uppercase tracking-wider">BUY YES</span>
+            <span className="text-xs font-bold uppercase tracking-wider">STAKE YES</span>
             <span className="text-xl font-bold font-mono mt-1 text-white">${yesPrice.toFixed(2)}</span>
             <span className="text-[11px] font-mono text-[#898989] mt-0.5">
               {(yesPrice * 100).toFixed(0)}% Implied
@@ -179,12 +178,12 @@ export const TradeModal: React.FC<TradeModalProps> = ({
             onClick={() => setOutcome('NO')}
             className={`flex flex-col items-center justify-center p-4 transition-all border ${
               outcome === 'NO'
-                ? 'border-[#76b900] bg-[#1a2800] text-[#76b900]'
+                ? 'border-[#ef4444] bg-[#ef4444]/15 text-[#ef4444]'
                 : 'border-[#262626] bg-[#000000] text-[#898989] hover:border-[#404040]'
             }`}
             style={{ borderRadius: '2px' }}
           >
-            <span className="text-xs font-bold uppercase tracking-wider">BUY NO</span>
+            <span className="text-xs font-bold uppercase tracking-wider">STAKE NO</span>
             <span className="text-xl font-bold font-mono mt-1 text-white">${noPrice.toFixed(2)}</span>
             <span className="text-[11px] font-mono text-[#898989] mt-0.5">
               {(noPrice * 100).toFixed(0)}% Implied
@@ -196,10 +195,10 @@ export const TradeModal: React.FC<TradeModalProps> = ({
         <div className="mt-5">
           <div className="flex items-center justify-between text-xs font-mono text-[#898989] mb-1.5">
             <span className="uppercase tracking-wider">
-              Escrow Stake ({POLAI_CONFIG.collateralSymbol})
+              SEP-41 Escrow Stake ({POLAI_CONFIG.collateralSymbol})
             </span>
             <span>
-              AVAILABLE: {userBalance.balance} {userBalance.asset}
+              BALANCE: {userBalance.balance} {userBalance.asset}
             </span>
           </div>
           <div className="relative">
@@ -210,7 +209,7 @@ export const TradeModal: React.FC<TradeModalProps> = ({
               disabled={loading}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              className="w-full border border-[#262626] bg-black py-2.5 pl-3.5 pr-32 font-mono text-sm text-white focus:border-[#76b900] focus:outline-none"
+              className="w-full border border-[#262626] bg-black py-2.5 pl-3.5 pr-32 font-mono text-sm text-white focus:border-[#fdda24] focus:outline-none"
               style={{ borderRadius: '2px' }}
               placeholder="0.00"
             />
@@ -237,19 +236,19 @@ export const TradeModal: React.FC<TradeModalProps> = ({
           style={{ borderRadius: '2px' }}
         >
           <div className="flex justify-between">
-            <span>ESCROW DEPOSIT:</span>
+            <span>SAC ESCROW DEPOSIT:</span>
             <span className="text-white">
               {numericAmount.toFixed(2)} {POLAI_CONFIG.collateralSymbol} ({outcome})
             </span>
           </div>
           <div className="flex justify-between">
-            <span>PROJECTED WINNING PAYOUT:</span>
-            <span className="text-[#76b900] font-bold">
+            <span>PROJECTED PARIMUTUEL PAYOUT:</span>
+            <span className="text-[#fdda24] font-bold">
               {projectedPayoutUnits.toFixed(2)} {POLAI_CONFIG.collateralSymbol} (+{roiPct.toFixed(1)}%)
             </span>
           </div>
           <div className="flex justify-between">
-            <span>STELLAR PROTOCOL FEE:</span>
+            <span>STELLAR LEDGER FEE:</span>
             <span className="text-[#898989]">&lt; 0.001 XLM</span>
           </div>
         </div>
@@ -258,13 +257,13 @@ export const TradeModal: React.FC<TradeModalProps> = ({
         <div className="mt-6">
           {confirmedTx ? (
             <div
-              className="flex items-center justify-between border border-[#76b900] bg-[#1a2800] px-4 py-3 text-[#76b900]"
+              className="flex items-center justify-between border border-[#22c55e] bg-[#22c55e]/15 px-4 py-3 text-[#22c55e]"
               style={{ borderRadius: '2px' }}
             >
               <div className="flex items-center space-x-2">
                 <CheckCircle2 className="h-4 w-4" />
                 <span className="font-bold text-xs uppercase tracking-wider">
-                  Finalized on Soroban
+                  Finalized on Stellar Ledger
                 </span>
               </div>
               <a
@@ -273,7 +272,7 @@ export const TradeModal: React.FC<TradeModalProps> = ({
                 rel="noopener noreferrer"
                 className="inline-flex items-center space-x-1 font-mono text-xs underline"
               >
-                <span>Explorer</span>
+                <span>Stellar Expert</span>
                 <ExternalLink className="h-3 w-3" />
               </a>
             </div>
@@ -281,13 +280,13 @@ export const TradeModal: React.FC<TradeModalProps> = ({
             <button
               onClick={handleConfirm}
               disabled={loading || numericAmount <= 0}
-              className="nv-btn-primary w-full py-3 text-xs tracking-wider uppercase disabled:opacity-40"
+              className="st-btn-primary w-full py-3 text-xs tracking-wider uppercase disabled:opacity-40"
             >
               {loading
                 ? statusMessage || 'Signing & Submitting on Soroban...'
                 : wallet
                 ? `Sign & Stake ${numericAmount} ${POLAI_CONFIG.collateralSymbol} (${outcome})`
-                : 'Connect Wallet to Place Order'}
+                : 'Connect Stellar Wallet to Stake'}
             </button>
           )}
         </div>

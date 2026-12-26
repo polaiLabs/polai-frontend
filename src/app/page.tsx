@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Market,
   INITIAL_MARKETS,
+  STELLAR_CATEGORIES,
   UserPosition,
   WalletSession,
   BackendHealth,
@@ -14,18 +15,30 @@ import { WalletModal } from '@/components/WalletModal';
 import { CreateMarketModal } from '@/components/CreateMarketModal';
 import { ResolveModal } from '@/components/ResolveModal';
 import { PortfolioPanel } from '@/components/PortfolioPanel';
-import { fetchStellarBalances, StellarBalance } from '@/lib/stellar-balance';
+import {
+  fetchStellarBalances,
+  fundTestnetWithFriendbot,
+  StellarBalance,
+} from '@/lib/stellar-balance';
 import { fetchMarkets, fetchUserPositions, fetchBackendHealth } from '@/lib/api';
-import { POLAI_CONFIG, explorerContractUrl } from '@/lib/config';
+import {
+  POLAI_CONFIG,
+  isMainnet,
+  expectedNetworkLabel,
+  explorerContractUrl,
+  stellarLabContractUrl,
+} from '@/lib/config';
 import {
   Wallet,
-  Zap,
+  Sparkles,
   Search,
   LogOut,
   RefreshCw,
   Plus,
   ExternalLink,
   Activity,
+  Droplets,
+  AlertTriangle,
 } from 'lucide-react';
 
 const WALLET_STORAGE_KEY = 'polai_connected_wallet_v2';
@@ -51,13 +64,15 @@ export default function Home() {
   const [wallet, setWallet] = useState<WalletSession | null>(null);
   const [balances, setBalances] = useState<StellarBalance[]>([]);
   const [loadingBalances, setLoadingBalances] = useState<boolean>(false);
+  const [fundingFaucet, setFundingFaucet] = useState<boolean>(false);
+  const [faucetNotice, setFaucetNotice] = useState<string | null>(null);
   const [positions, setPositions] = useState<UserPosition[]>([]);
   const [loadingPositions, setLoadingPositions] = useState<boolean>(false);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
-  const categories = ['All', 'Crypto', 'AI/Tech', 'Gaming', 'Governance'];
+  const categories = ['All', ...STELLAR_CATEGORIES];
 
-  // Client-only clock tick for live market countdowns (avoids prerender Date.now() error)
+  // Client-only clock tick for live market countdowns
   useEffect(() => {
     const update = () => setNowMs(Date.now());
     const initTimer = setTimeout(update, 0);
@@ -101,7 +116,7 @@ export default function Home() {
       const list = await fetchUserPositions(address);
       setPositions(list);
     } catch {
-      // Keep current positions if API is offline
+      // Retain local positions if API is unreachable
     } finally {
       setLoadingPositions(false);
     }
@@ -172,6 +187,7 @@ export default function Home() {
 
   const handleWalletConnect = (session: WalletSession) => {
     setWallet(session);
+    setFaucetNotice(null);
     try {
       localStorage.setItem(WALLET_STORAGE_KEY, JSON.stringify(session));
       localStorage.removeItem(LEGACY_WALLET_KEY);
@@ -186,11 +202,29 @@ export default function Home() {
     setWallet(null);
     setBalances([]);
     setPositions([]);
+    setFaucetNotice(null);
     try {
       localStorage.removeItem(WALLET_STORAGE_KEY);
       localStorage.removeItem(LEGACY_WALLET_KEY);
     } catch (e) {
       console.warn('Failed to clear wallet', e);
+    }
+  };
+
+  const handleFriendbotFund = async () => {
+    if (!wallet || isMainnet()) return;
+    setFundingFaucet(true);
+    setFaucetNotice(null);
+    try {
+      await fundTestnetWithFriendbot(wallet.address);
+      await loadBalances(wallet.address);
+      setFaucetNotice('Testnet wallet funded via Stellar Friendbot.');
+    } catch (err) {
+      setFaucetNotice(
+        err instanceof Error ? err.message : 'Friendbot request failed.'
+      );
+    } finally {
+      setFundingFaucet(false);
     }
   };
 
@@ -275,29 +309,52 @@ export default function Home() {
     balances.find((b) => b.asset === POLAI_CONFIG.collateralSymbol) ||
     balances[0] || { asset: POLAI_CONFIG.collateralSymbol, balance: '0.00' };
 
+  const targetNetwork = expectedNetworkLabel();
+  const walletNetworkUpper = wallet?.network?.toUpperCase() || '';
+  const hasNetworkMismatch =
+    wallet !== null &&
+    walletNetworkUpper !== '' &&
+    ((targetNetwork === 'TESTNET' && walletNetworkUpper.includes('PUBLIC')) ||
+      (targetNetwork === 'MAINNET' && walletNetworkUpper.includes('TESTNET')));
+
   return (
     <div className="min-h-screen bg-black text-white flex flex-col font-sans">
-      {/* NVIDIA Style Global Header */}
+      {/* Polai Stellar Global Header */}
       <header className="sticky top-0 z-40 border-b border-[#262626] bg-black">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4 gap-3">
           <div className="flex items-center space-x-3">
-            <div className="flex h-7 w-7 items-center justify-center bg-[#76b900] text-black">
-              <Zap className="h-4 w-4 fill-black text-black" />
+            <div className="flex h-7 w-7 items-center justify-center bg-[#fdda24] text-black">
+              <Sparkles className="h-4 w-4 text-black" />
             </div>
             <div className="flex items-baseline space-x-2">
               <span className="text-base font-extrabold tracking-wider uppercase text-white">
                 POLAI
               </span>
-              <span className="hidden sm:inline text-[10px] font-mono tracking-widest text-[#76b900]">
-                / PREDICTION ENGINE
+              <span className="hidden sm:inline text-[10px] font-mono tracking-widest text-[#fdda24]">
+                / STELLAR SOROBAN MARKETS
               </span>
             </div>
           </div>
 
-          <div className="flex items-center space-x-2.5">
+          <div className="flex items-center space-x-2">
+            {wallet && !isMainnet() && (
+              <button
+                onClick={handleFriendbotFund}
+                disabled={fundingFaucet}
+                title="Fund connected account via Stellar Testnet Friendbot"
+                className="border border-[#262626] bg-[#0a0a0c] hover:border-[#fdda24] px-3 py-2 text-[11px] font-mono uppercase text-[#fdda24] flex items-center space-x-1.5 disabled:opacity-50"
+                style={{ borderRadius: '2px' }}
+              >
+                <Droplets className={`h-3.5 w-3.5 ${fundingFaucet ? 'animate-pulse' : ''}`} />
+                <span className="hidden md:inline">
+                  {fundingFaucet ? 'Funding...' : 'Friendbot XLM'}
+                </span>
+              </button>
+            )}
+
             <button
               onClick={() => (wallet ? setIsCreateOpen(true) : setIsWalletOpen(true))}
-              className="nv-btn-outline flex items-center space-x-1.5 px-3 py-2 text-xs tracking-wider uppercase"
+              className="st-btn-outline flex items-center space-x-1.5 px-3 py-2 text-xs tracking-wider uppercase"
             >
               <Plus className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">New Market</span>
@@ -305,10 +362,10 @@ export default function Home() {
 
             {wallet ? (
               <div
-                className="flex items-center space-x-2 border border-[#262626] bg-[#0d0d0d] px-3 py-1.5 font-mono text-xs"
+                className="flex items-center space-x-2 border border-[#262626] bg-[#0a0a0c] px-3 py-1.5 font-mono text-xs"
                 style={{ borderRadius: '2px' }}
               >
-                <span className="h-1.5 w-1.5 bg-[#76b900] animate-pulse" />
+                <span className="h-1.5 w-1.5 bg-[#22c55e] animate-pulse" />
                 <span className="text-[#a7a7a7]">
                   {wallet.address.slice(0, 4)}...{wallet.address.slice(-4)}
                 </span>
@@ -318,13 +375,13 @@ export default function Home() {
                     {primaryBalance.balance} {primaryBalance.asset}
                   </span>
                   {loadingBalances && (
-                    <RefreshCw className="h-2.5 w-2.5 animate-spin text-[#76b900]" />
+                    <RefreshCw className="h-2.5 w-2.5 animate-spin text-[#fdda24]" />
                   )}
                 </span>
                 <button
                   onClick={handleDisconnect}
-                  title="Disconnect wallet"
-                  className="ml-1 text-[#757575] hover:text-[#e52020] transition-colors"
+                  title="Disconnect Stellar wallet"
+                  className="ml-1 text-[#757575] hover:text-[#ef4444] transition-colors"
                 >
                   <LogOut className="h-3 w-3" />
                 </button>
@@ -332,67 +389,105 @@ export default function Home() {
             ) : (
               <button
                 onClick={() => setIsWalletOpen(true)}
-                className="nv-btn-primary flex items-center space-x-2 px-4 py-2 text-xs tracking-wider uppercase"
+                className="st-btn-primary flex items-center space-x-2 px-4 py-2 text-xs tracking-wider uppercase"
               >
                 <Wallet className="h-3.5 w-3.5" />
-                <span>Connect Wallet</span>
+                <span>Connect Stellar Wallet</span>
               </button>
             )}
           </div>
         </div>
       </header>
 
-      {/* NVIDIA Dark Hero Chapter */}
-      <section className="relative border-b border-[#262626] bg-[#050505] py-12">
+      {/* Network Mismatch or Friendbot Notification Bar */}
+      {hasNetworkMismatch && (
+        <div className="border-b border-[#fdda24]/40 bg-[#fdda24]/10 px-6 py-2.5">
+          <div className="mx-auto max-w-7xl flex items-center space-x-2 font-mono text-xs text-[#fdda24]">
+            <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+            <span>
+              Wallet network mismatch: connected wallet reports {walletNetworkUpper}, but Polai is configured for STELLAR {targetNetwork}. Switch networks in {wallet?.walletName} before signing.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {faucetNotice && (
+        <div className="border-b border-[#22c55e]/40 bg-[#22c55e]/10 px-6 py-2">
+          <div className="mx-auto max-w-7xl flex items-center justify-between font-mono text-xs text-[#22c55e]">
+            <span>{faucetNotice}</span>
+            <button onClick={() => setFaucetNotice(null)} className="text-[#a7a7a7] hover:text-white">
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Stellar Protocol Hero Chapter */}
+      <section className="relative border-b border-[#262626] bg-[#050507] py-12">
         <div className="mx-auto max-w-7xl px-6">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-3xl">
-              <div className="flex items-center space-x-2 text-[11px] font-mono uppercase tracking-widest text-[#76b900]">
-                <span>STELLAR SOROBAN PROTOCOL</span>
+              <div className="flex items-center space-x-2 text-[11px] font-mono uppercase tracking-widest text-[#fdda24]">
+                <span>STELLAR {targetNetwork}</span>
                 <span>•</span>
-                <span>COLLATERALIZED ESCROW POOLS</span>
+                <span>SOROBAN SEP-41 TOKEN ESCROW</span>
               </div>
               <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-5xl text-white uppercase">
-                Decentralized <span className="text-[#76b900]">Intelligence</span> &amp; Probability Markets
+                Stellar Ecosystem <span className="text-[#fdda24]">Prediction</span> Markets
               </h1>
               <p className="mt-4 text-sm text-[#898989] leading-relaxed max-w-2xl">
-                Engineering-grade binary prediction markets settled by Soroban smart contracts on the Stellar ledger.
-                Real-time odds calculation, deterministic token escrow pools, and sub-second transaction finality.
+                Non-custodial parimutuel prediction markets built natively on Stellar Soroban.
+                Forecast Stellar protocol upgrades, Soroban DeFi liquidity, ecosystem adoption, and RWA anchor volume with real SEP-41 token escrow and sub-second finality.
               </p>
             </div>
 
-            {/* Live Protocol Telemetry Strip */}
+            {/* Live Stellar Soroban Telemetry Panel */}
             <div
-              className="border border-[#262626] bg-[#0d0d0d] px-4 py-3 font-mono text-[11px] space-y-1.5 min-w-[260px]"
+              className="border border-[#262626] bg-[#0a0a0c] px-4 py-3 font-mono text-[11px] space-y-1.5 min-w-[290px]"
               style={{ borderRadius: '2px' }}
             >
               <div className="flex items-center justify-between">
                 <span className="text-[#757575] flex items-center space-x-1.5">
-                  <Activity className="h-3 w-3 text-[#76b900]" />
-                  <span>SYNC STATUS</span>
+                  <Activity className="h-3 w-3 text-[#fdda24]" />
+                  <span>STELLAR FEED</span>
                 </span>
-                <span className={dataSource === 'live' ? 'text-[#76b900] font-bold' : 'text-[#ef9100]'}>
-                  {dataSource === 'live' ? 'LIVE API' : 'PREVIEW MODE'}
+                <span className={dataSource === 'live' ? 'text-[#22c55e] font-bold' : 'text-[#fdda24]'}>
+                  {dataSource === 'live' ? 'LIVE INDEXER' : `SOROBAN ${targetNetwork}`}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-[#757575]">INDEXER LEDGER</span>
+                <span className="text-[#757575]">INDEXED LEDGER</span>
                 <span className="text-white">
                   {backendHealth?.indexer?.enabled
                     ? `#${backendHealth.indexer.last_ledger || 'SYNCING'}`
-                    : 'RPC DIRECT'}
+                    : 'DIRECT RPC'}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-[#757575]">CONTRACT</span>
+                <span className="text-[#757575]">CONTRACT ID</span>
                 <a
                   href={explorerContractUrl()}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#76b900] hover:underline inline-flex items-center space-x-1"
+                  className="text-[#fdda24] hover:underline inline-flex items-center space-x-1"
                 >
                   <span>
                     {POLAI_CONFIG.contractId.slice(0, 6)}...{POLAI_CONFIG.contractId.slice(-4)}
+                  </span>
+                  <ExternalLink className="h-2.5 w-2.5" />
+                </a>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[#757575]">COLLATERAL SAC</span>
+                <a
+                  href={explorerContractUrl(POLAI_CONFIG.collateralTokenId)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#a7a7a7] hover:text-[#fdda24] inline-flex items-center space-x-1"
+                >
+                  <span>
+                    {POLAI_CONFIG.collateralSymbol} ({POLAI_CONFIG.collateralTokenId.slice(0, 4)}...
+                    {POLAI_CONFIG.collateralTokenId.slice(-4)})
                   </span>
                   <ExternalLink className="h-2.5 w-2.5" />
                 </a>
@@ -411,19 +506,19 @@ export default function Home() {
               onClick={() => setActiveTab('markets')}
               className={`px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${
                 activeTab === 'markets'
-                  ? 'bg-[#76b900] text-black'
-                  : 'border border-[#262626] bg-[#0d0d0d] text-[#898989] hover:text-white'
+                  ? 'bg-[#fdda24] text-black'
+                  : 'border border-[#262626] bg-[#0a0a0c] text-[#898989] hover:text-white'
               }`}
               style={{ borderRadius: '2px' }}
             >
-              Prediction Markets ({markets.length})
+              Stellar Markets ({markets.length})
             </button>
             <button
               onClick={() => setActiveTab('positions')}
               className={`px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${
                 activeTab === 'positions'
-                  ? 'bg-[#76b900] text-black'
-                  : 'border border-[#262626] bg-[#0d0d0d] text-[#898989] hover:text-white'
+                  ? 'bg-[#fdda24] text-black'
+                  : 'border border-[#262626] bg-[#0a0a0c] text-[#898989] hover:text-white'
               }`}
               style={{ borderRadius: '2px' }}
             >
@@ -439,23 +534,23 @@ export default function Home() {
                 loadPositions(wallet.address);
               }
             }}
-            className="text-xs font-mono uppercase text-[#898989] hover:text-[#76b900] inline-flex items-center space-x-1.5"
+            className="text-xs font-mono uppercase text-[#898989] hover:text-[#fdda24] inline-flex items-center space-x-1.5"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loadingMarkets ? 'animate-spin text-[#76b900]' : ''}`} />
-            <span>Refresh Feed</span>
+            <RefreshCw className={`h-3.5 w-3.5 ${loadingMarkets ? 'animate-spin text-[#fdda24]' : ''}`} />
+            <span>Sync Ledger</span>
           </button>
         </div>
 
         {activeTab === 'markets' ? (
           <>
-            {/* Category Controls & Search */}
+            {/* Stellar Category Controls & Search */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-6">
               <div className="flex items-center space-x-1 overflow-x-auto">
                 {categories.map((cat) => (
                   <button
                     key={cat}
                     onClick={() => setSelectedCategory(cat)}
-                    className={`px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${
+                    className={`px-4 py-2 text-xs font-bold uppercase tracking-wider whitespace-nowrap transition-colors ${
                       selectedCategory === cat
                         ? 'bg-white text-black'
                         : 'bg-transparent text-[#898989] hover:text-white'
@@ -473,8 +568,8 @@ export default function Home() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Filter markets by keyword..."
-                  className="w-full border border-[#262626] bg-[#0d0d0d] py-2 pl-9 pr-3 text-xs text-white placeholder-[#5e5e5e] focus:border-[#76b900] focus:outline-none font-mono"
+                  placeholder="Filter Stellar markets..."
+                  className="w-full border border-[#262626] bg-[#0a0a0c] py-2 pl-9 pr-3 text-xs text-white placeholder-[#5e5e5e] focus:border-[#fdda24] focus:outline-none font-mono"
                   style={{ borderRadius: '2px' }}
                 />
               </div>
@@ -502,7 +597,7 @@ export default function Home() {
 
             {filteredMarkets.length === 0 && (
               <div className="text-center py-20 text-[#5e5e5e] text-xs font-mono uppercase tracking-widest">
-                No active prediction streams found for the current query.
+                No active Stellar prediction markets matched your filter.
               </div>
             )}
           </>
@@ -519,66 +614,71 @@ export default function Home() {
         )}
       </main>
 
-      {/* NVIDIA Dark Multi-Column Global Footer */}
+      {/* Polai Stellar Global Footer */}
       <footer className="border-t border-[#262626] bg-[#000000] py-12 text-xs text-[#757575]">
         <div className="mx-auto max-w-7xl px-6 grid grid-cols-2 md:grid-cols-4 gap-8 pb-8 border-b border-[#1a1a1a]">
           <div>
-            <div className="font-bold text-white uppercase tracking-wider mb-3">Protocol</div>
+            <div className="font-bold text-white uppercase tracking-wider mb-3">Soroban Protocol</div>
             <ul className="space-y-2 text-[#898989]">
               <li>
                 <a
                   href={explorerContractUrl()}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-white"
+                  className="hover:text-[#fdda24]"
                 >
-                  Smart Contracts
+                  Stellar Expert Contract
                 </a>
               </li>
               <li>
                 <a
-                  href={POLAI_CONFIG.sorobanRpcUrl}
+                  href={stellarLabContractUrl()}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-white"
+                  className="hover:text-[#fdda24]"
                 >
-                  Soroban RPC
+                  Inspect in Stellar Lab
                 </a>
               </li>
               <li>
-                <a href="https://github.com/polaiLabs/polai-contracts" className="hover:text-white">
-                  Parimutuel Escrow
+                <a
+                  href={explorerContractUrl(POLAI_CONFIG.collateralTokenId)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-[#fdda24]"
+                >
+                  SEP-41 XLM Escrow SAC
                 </a>
               </li>
             </ul>
           </div>
           <div>
-            <div className="font-bold text-white uppercase tracking-wider mb-3">Ecosystem</div>
+            <div className="font-bold text-white uppercase tracking-wider mb-3">Stellar Ecosystem</div>
             <ul className="space-y-2 text-[#898989]">
-              <li><a href="https://stellar.org" className="hover:text-white">Stellar Network</a></li>
-              <li><a href="https://drips.network/wave" className="hover:text-white">Drips Wave Program</a></li>
-              <li><a href="https://developers.stellar.org" className="hover:text-white">Soroban Docs</a></li>
+              <li><a href="https://stellar.org" target="_blank" rel="noopener noreferrer" className="hover:text-[#fdda24]">Stellar Network</a></li>
+              <li><a href="https://developers.stellar.org" target="_blank" rel="noopener noreferrer" className="hover:text-[#fdda24]">Soroban Developer Docs</a></li>
+              <li><a href="https://drips.network/wave" target="_blank" rel="noopener noreferrer" className="hover:text-[#fdda24]">Drips Stellar Wave</a></li>
             </ul>
           </div>
           <div>
-            <div className="font-bold text-white uppercase tracking-wider mb-3">Developers</div>
+            <div className="font-bold text-white uppercase tracking-wider mb-3">Open Source</div>
             <ul className="space-y-2 text-[#898989]">
-              <li><a href="https://github.com/polaiLabs" className="hover:text-white">GitHub Repositories</a></li>
-              <li><a href="https://github.com/polaiLabs/polai-backend" className="hover:text-white">Indexer &amp; REST API</a></li>
-              <li><a href="https://github.com/polaiLabs/polai-frontend" className="hover:text-white">Web Client</a></li>
+              <li><a href="https://github.com/polaiLabs/polai-contracts" target="_blank" rel="noopener noreferrer" className="hover:text-[#fdda24]">polai-contracts (Rust)</a></li>
+              <li><a href="https://github.com/polaiLabs/polai-backend" target="_blank" rel="noopener noreferrer" className="hover:text-[#fdda24]">polai-backend (Go Indexer)</a></li>
+              <li><a href="https://github.com/polaiLabs/polai-frontend" target="_blank" rel="noopener noreferrer" className="hover:text-[#fdda24]">polai-frontend (Next.js)</a></li>
             </ul>
           </div>
           <div>
-            <div className="font-bold text-white uppercase tracking-wider mb-3">Architecture</div>
+            <div className="font-bold text-white uppercase tracking-wider mb-3">Built for Stellar</div>
             <p className="text-[11px] leading-relaxed text-[#757575]">
-              Engineered according to the NVIDIA Design System. Built with 2px precision radius, high-contrast monospace typography, and real Soroban escrow settlements.
+              Open-source Soroban prediction infrastructure settling exclusively on the Stellar ledger with SEP-41 collateral escrow, Freighter/Albedo/xBull signing, and real-time XDR event indexing.
             </p>
           </div>
         </div>
 
         <div className="mx-auto max-w-7xl px-6 pt-6 flex flex-col sm:flex-row items-center justify-between text-[11px] text-[#5e5e5e] font-mono">
-          <div>© 2026 POLAI LABS. ALL RIGHTS RESERVED.</div>
-          <div className="mt-2 sm:mt-0">OPEN SOURCE MIT LICENSE • STELLAR DEVELOPMENT FOUNDATION</div>
+          <div>© 2026 POLAI LABS • BUILT ON STELLAR SOROBAN</div>
+          <div className="mt-2 sm:mt-0">MIT OPEN SOURCE LICENSE • STELLAR {targetNetwork}</div>
         </div>
       </footer>
 

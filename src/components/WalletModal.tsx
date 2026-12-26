@@ -35,7 +35,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
       onConnect(session);
       onClose();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to connect wallet';
+      const msg = err instanceof Error ? err.message : 'Failed to connect Stellar wallet';
       setErrorMessage(msg);
       if (msg.includes('freighter.app')) {
         setInstallUrl('https://www.freighter.app/');
@@ -50,14 +50,14 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
       <div
-        className="relative w-full max-w-md border border-[#262626] bg-[#0d0d0d] p-6 text-white shadow-2xl"
+        className="relative w-full max-w-md border border-[#262626] bg-[#0a0a0c] p-6 text-white shadow-2xl"
         style={{ borderRadius: '2px' }}
       >
-        <div className="nv-corner-square" />
+        <div className="st-corner-accent" />
 
         <div className="flex items-center justify-between pb-4 border-b border-[#262626]">
           <div className="flex items-center space-x-2">
-            <Wallet className="h-4 w-4 text-[#76b900]" />
+            <Wallet className="h-4 w-4 text-[#fdda24]" />
             <h3 className="text-sm font-bold tracking-wider uppercase text-white">
               Stellar Wallet Gateway
             </h3>
@@ -69,7 +69,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
 
         {errorMessage && (
           <div
-            className="mt-4 border border-[#e52020]/40 bg-[#e52020]/10 p-3 text-xs text-[#e52020]"
+            className="mt-4 border border-[#ef4444]/40 bg-[#ef4444]/10 p-3 text-xs text-[#ef4444]"
             style={{ borderRadius: '2px' }}
           >
             <div className="flex items-start space-x-2">
@@ -81,7 +81,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
                     href={installUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-2 inline-flex items-center space-x-1 text-[#76b900] underline font-bold"
+                    className="mt-2 inline-flex items-center space-x-1 text-[#fdda24] underline font-bold"
                   >
                     <span>Download / Install Extension</span>
                     <ExternalLink className="h-3 w-3" />
@@ -93,7 +93,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
         )}
 
         <p className="mt-3 text-xs text-[#a7a7a7] leading-relaxed">
-          Connect your Stellar browser extension or web signer to authenticate and sign Soroban prediction market transactions on Testnet / Mainnet.
+          Connect a Stellar browser extension or web signer to authenticate and sign Soroban smart contract transactions on Stellar Testnet / Mainnet. Testnet wallets can be funded in one click via Friendbot after connecting.
         </p>
 
         <div className="mt-5 space-y-2">
@@ -107,12 +107,12 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
               {
                 id: 'albedo' as const,
                 name: 'Albedo',
-                desc: 'Zero-install web popup signer with hardware support',
+                desc: 'Zero-install Stellar web signer with hardware key support',
               },
               {
                 id: 'xbull' as const,
                 name: 'xBull Wallet',
-                desc: 'Secure desktop & mobile browser extension',
+                desc: 'Multi-platform Stellar & Soroban browser extension',
               },
             ]
           ).map((w) => (
@@ -120,7 +120,7 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
               key={w.id}
               onClick={() => handleConnect(w.id, w.name)}
               disabled={loadingWallet !== null}
-              className="flex w-full items-center justify-between border border-[#262626] bg-black p-3.5 text-left transition-colors hover:border-[#76b900] disabled:opacity-50"
+              className="flex w-full items-center justify-between border border-[#262626] bg-black p-3.5 text-left transition-colors hover:border-[#fdda24] disabled:opacity-50"
               style={{ borderRadius: '2px' }}
             >
               <div>
@@ -130,9 +130,9 @@ export const WalletModal: React.FC<WalletModalProps> = ({ isOpen, onClose, onCon
                 <div className="text-[11px] text-[#757575] mt-0.5">{w.desc}</div>
               </div>
               {loadingWallet === w.name ? (
-                <div className="h-3.5 w-3.5 animate-spin border-2 border-[#76b900] border-t-transparent" />
+                <div className="h-3.5 w-3.5 animate-spin border-2 border-[#fdda24] border-t-transparent" />
               ) : (
-                <span className="font-mono text-xs text-[#76b900]">CONNECT →</span>
+                <span className="font-mono text-xs text-[#fdda24]">CONNECT →</span>
               )}
             </button>
           ))}
