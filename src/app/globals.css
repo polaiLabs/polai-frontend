@@ -3,16 +3,19 @@
 :root {
   --background: #000000;
   --foreground: #ffffff;
-  --nvidia-green: #76b900;
-  --nvidia-green-dark: #5a8d00;
-  --hairline: #333333;
+  --surface: #0a0a0c;
+  --stellar-gold: #fdda24;
+  --stellar-gold-dark: #e5c100;
+  --signal-yes: #22c55e;
+  --signal-no: #ef4444;
+  --hairline: #262626;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --color-nvidia-green: var(--nvidia-green);
-  --color-nvidia-green-dark: var(--nvidia-green-dark);
+  --color-stellar-gold: var(--stellar-gold);
+  --color-stellar-gold-dark: var(--stellar-gold-dark);
 }
 
 body {
@@ -37,29 +40,29 @@ button:disabled,
   cursor: not-allowed;
 }
 
-/* NVIDIA Engineering 2px radius and sharp rules */
-.nv-card {
+/* Polai Stellar 2px angular cards and hairline borders */
+.st-card {
   position: relative;
   border-radius: 2px;
   border: 1px solid #262626;
-  background-color: #0d0d0d;
+  background-color: #0a0a0c;
 }
 
-.nv-card:hover {
-  border-color: #76b900;
+.st-card:hover {
+  border-color: #fdda24;
 }
 
-.nv-corner-square {
+.st-corner-accent {
   position: absolute;
   top: 0;
   left: 0;
   width: 8px;
   height: 8px;
-  background-color: #76b900;
+  background-color: #fdda24;
 }
 
-.nv-btn-primary {
-  background-color: #76b900;
+.st-btn-primary {
+  background-color: #fdda24;
   color: #000000;
   font-weight: 700;
   border-radius: 2px;
@@ -67,20 +70,48 @@ button:disabled,
   transition: background-color 0.15s ease;
 }
 
-.nv-btn-primary:hover {
-  background-color: #5a8d00;
+.st-btn-primary:hover {
+  background-color: #e5c100;
 }
 
-.nv-btn-outline {
+.st-btn-outline {
   background: transparent;
   color: #ffffff;
-  border: 1px solid #76b900;
+  border: 1px solid #fdda24;
   font-weight: 700;
   border-radius: 2px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
-.nv-btn-outline:hover {
-  background-color: rgba(118, 185, 0, 0.15);
+.st-btn-outline:hover {
+  background-color: rgba(253, 218, 36, 0.14);
+}
+
+.st-btn-yes {
+  background-color: #22c55e;
+  color: #000000;
+  font-weight: 700;
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.st-btn-yes:hover {
+  background-color: #16a34a;
+}
+
+.st-btn-no {
+  background: transparent;
+  color: #ffffff;
+  border: 1px solid #525252;
+  font-weight: 700;
+  border-radius: 2px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.st-btn-no:hover {
+  border-color: #ef4444;
+  background-color: rgba(239, 68, 68, 0.14);
 }
