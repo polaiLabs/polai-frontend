@@ -1,5 +1,9 @@
 # Polai on Stellar — Prediction Market Web Client
 
+[![Frontend CI](https://github.com/polaiLabs/polai-frontend/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/polaiLabs/polai-frontend/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-fdda24.svg)](./LICENSE)
+[![Built on Stellar Soroban](https://img.shields.io/badge/Built%20on-Stellar%20Soroban-000000.svg?logo=stellar)](https://stellar.org/soroban)
+
 Non-custodial web client for **Polai**, a Stellar-native parimutuel prediction market protocol settled on **Stellar Soroban** smart contracts using **SEP-41 / Stellar Asset Contract (SAC)** token escrow.
 
 - **Live App (Testnet)**: [https://polai-sable.vercel.app](https://polai-sable.vercel.app)

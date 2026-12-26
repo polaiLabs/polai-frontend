@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security Vulnerability
+    url: https://github.com/polaiLabs/polai-frontend/security/advisories/new
+    about: Privately report frontend, wallet signing, or dependency vulnerabilities via GitHub Security Advisories.
+  - name: GitHub Discussions & Q&A
+    url: https://github.com/polaiLabs/polai-frontend/discussions
+    about: Ask UI, Stellar wallet, or contributor onboarding questions.
+  - name: Live Testnet App
+    url: https://polai-sable.vercel.app
+    about: Test Polai Prediction Markets live on Stellar Testnet.
