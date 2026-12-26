@@ -12,7 +12,7 @@
     "@albedo-link/intent": "^0.13.0",
     "@stellar/freighter-api": "^6.0.1",
     "@stellar/stellar-sdk": "^17.4.0",
-    "lucide-react": "^1.61.0",
+    "lucide-react": "^1.96.0",
     "next": "16.5.3",
     "react": "19.3.0",
     "react-dom": "19.3.0"
