@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="./public/polai-logo.svg" alt="Polai on Stellar" width="64" height="64" />
+</p>
+
 # Polai on Stellar — Prediction Market Web Client
 
 [![Frontend CI](https://github.com/polaiLabs/polai-frontend/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/polaiLabs/polai-frontend/actions/workflows/ci.yml)

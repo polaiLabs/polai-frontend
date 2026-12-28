@@ -15,6 +15,7 @@ import { WalletModal } from '@/components/WalletModal';
 import { CreateMarketModal } from '@/components/CreateMarketModal';
 import { ResolveModal } from '@/components/ResolveModal';
 import { PortfolioPanel } from '@/components/PortfolioPanel';
+import { PolaiLogo } from '@/components/PolaiLogo';
 import {
   fetchStellarBalances,
   fundTestnetWithFriendbot,
@@ -30,7 +31,6 @@ import {
 } from '@/lib/config';
 import {
   Wallet,
-  Sparkles,
   Search,
   LogOut,
   RefreshCw,
@@ -323,8 +323,8 @@ export default function Home() {
       <header className="sticky top-0 z-40 border-b border-[#262626] bg-black">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4 gap-3">
           <div className="flex items-center space-x-3">
-            <div className="flex h-7 w-7 items-center justify-center bg-[#fdda24] text-black">
-              <Sparkles className="h-4 w-4 text-black" />
+            <div className="border border-[#262626]" style={{ borderRadius: '2px' }}>
+              <PolaiLogo className="h-8 w-8 block" />
             </div>
             <div className="flex items-baseline space-x-2">
               <span className="text-base font-extrabold tracking-wider uppercase text-white">
